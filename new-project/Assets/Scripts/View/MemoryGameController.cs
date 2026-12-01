@@ -13,6 +13,10 @@ namespace MemoryMatch
         public float mismatchDelay = 1.0f;
         public float cpuDelay = 0.6f;
 
+        [Header("Gimmicks (002) - off by default, the 001 behaviour")]
+        public bool chainBonus, cpuDecay, specialPair;
+        public double forgetChance = RuleSet.DefaultForgetChance;
+
         [Header("State (read-only, for unity-cli)")]
         public bool onTitle = true;
         public int titleSelection;         // 0 = 2 Players, 1 = vs CPU
@@ -26,6 +30,7 @@ namespace MemoryMatch
         public int cursorIndex;
         public string cardStates = "";     // per card: '.' face down, 'U' face up, 'T' taken
         public string visibleSymbols = ""; // per card: symbol letter if face up, '-' if face down
+        public int chainMultiplier;         // current consecutive-match multiplier (0 when no chain)
 
         const string Letters = "ABCDEFGHIJ";
         static readonly Color[] Palette =
@@ -42,6 +47,7 @@ namespace MemoryMatch
         readonly MemoryGame game = new MemoryGame();
         CpuBrain brain = new CpuBrain(0);
         float pendingTimer, cpuTimer;
+        bool decayedThisTurn;
 
         readonly Image[] cardImages = new Image[MemoryGame.CardCount];
         readonly Text[] cardLabels = new Text[MemoryGame.CardCount];
@@ -87,10 +93,15 @@ namespace MemoryMatch
             if (game.IsPending)
             {
                 pendingTimer += Time.deltaTime;
-                if (pendingTimer >= mismatchDelay) { game.ResolvePending(); pendingTimer = 0f; cpuTimer = 0f; }
+                if (pendingTimer >= mismatchDelay) { game.ResolvePending(); pendingTimer = 0f; cpuTimer = 0f; decayedThisTurn = false; }
             }
             else if (game.Mode == GameMode.VsCpu && game.Result == GameResult.InProgress && game.IsCpuTurn)
             {
+                if (!decayedThisTurn)
+                {
+                    decayedThisTurn = true;
+                    if (game.Rules.CpuDecay) brain.Decay(game.Rules.ForgetChance);
+                }
                 cpuTimer += Time.deltaTime;
                 if (cpuTimer >= cpuDelay)
                 {
@@ -165,11 +176,21 @@ namespace MemoryMatch
             GoToTitle();
         }
 
+        RuleSet Rules()
+        {
+            var r = new RuleSet();
+            r.ChainBonus = chainBonus;
+            r.CpuDecay = cpuDecay;
+            r.SpecialPair = specialPair;
+            r.ForgetChance = forgetChance;
+            return r;
+        }
+
         void StartGame(GameMode mode)
         {
-            game.Start(mode, seed);
+            game.Start(mode, seed, Rules());
             brain = new CpuBrain(seed + 1);
-            cursorIndex = 0; pendingTimer = 0f; cpuTimer = 0f;
+            cursorIndex = 0; pendingTimer = 0f; cpuTimer = 0f; decayedThisTurn = false;
         }
 
         void RestartGame()
@@ -177,7 +198,7 @@ namespace MemoryMatch
             if (game.Mode == GameMode.None) return;
             game.Restart();
             brain = new CpuBrain(game.Seed + 1);
-            cursorIndex = 0; pendingTimer = 0f; cpuTimer = 0f;
+            cursorIndex = 0; pendingTimer = 0f; cpuTimer = 0f; decayedThisTurn = false;
         }
 
         void GoToTitle()
@@ -249,8 +270,10 @@ namespace MemoryMatch
             modeText.text = onTitle ? "" : (game.Mode == GameMode.TwoPlayer ? "2 Players" : "Player vs CPU");
             if (onTitle || game.Result != GameResult.InProgress) turnText.text = "";
             else turnText.text = (game.CurrentPlayer == 0 ? n1 : n2) + " turn";
-            p1Text.text = n1 + "\nPairs " + pairs1 + "\nScore " + score1;
-            p2Text.text = n2 + "\nPairs " + pairs2 + "\nScore " + score2;
+            chainMultiplier = game.ChainMultiplier;
+            string chain1 = chainBonus && game.ChainMultiplier > 1 ? "\nChain x" + game.ChainMultiplier : "";
+            p1Text.text = n1 + "\nPairs " + pairs1 + "\nScore " + score1 + (currentPlayer == 0 ? chain1 : "");
+            p2Text.text = n2 + "\nPairs " + pairs2 + "\nScore " + score2 + (currentPlayer == 1 ? chain1 : "");
             if (game.Result == GameResult.InProgress) resultText.text = "";
             else if (game.Result == GameResult.Draw) resultText.text = "Draw";
             else resultText.text = (game.Result == GameResult.Player1Wins ? n1 : n2) + " wins!";

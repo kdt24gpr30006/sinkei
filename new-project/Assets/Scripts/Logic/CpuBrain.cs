@@ -26,6 +26,15 @@ namespace MemoryMatch
 
         public bool Knows(int index) { return memory.ContainsKey(index); }
 
+        // Gimmick (002): remembered cards are forgotten with the given probability.
+        // The view calls this once at the start of a CPU turn when RuleSet.CpuDecay is on.
+        public void Decay(double chance)
+        {
+            if (chance <= 0) return;
+            var keys = new List<int>(memory.Keys);
+            foreach (int i in keys) if (rng.NextDouble() < chance) memory.Remove(i);
+        }
+
         // Picks the next card to flip using only what the CPU remembers and what is publicly visible.
         public int ChooseNext(MemoryGame game)
         {

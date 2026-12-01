@@ -16,6 +16,9 @@ namespace MemoryMatch
         readonly int[] scores = new int[2];
         readonly int[] pairs = new int[2];
         int firstIndex;
+        RuleSet rules = RuleSet.Disabled;
+        int chain;
+        int specialSymbol = -1;
 
         public GameMode Mode { get; private set; }
         public int Seed { get; private set; }
@@ -27,6 +30,12 @@ namespace MemoryMatch
         public bool IsPending { get; private set; }
         public bool IsCpuTurn { get { return Mode == GameMode.VsCpu && CurrentPlayer == 1; } }
 
+        // Gimmicks (002). Off by default: everything below is the 001 behaviour.
+        public RuleSet Rules { get { return rules; } }
+        public int ChainMultiplier { get { return chain <= 0 ? 0 : Math.Min(chain, RuleSet.MaxChainMultiplier); } }
+        public int SpecialSymbol { get { return specialSymbol; } }
+        public bool IsSpecial(int index) { return rules.SpecialPair && symbols[index] == specialSymbol; }
+
         public bool IsFaceUp(int index) { return faceUp[index]; }
         public bool IsTaken(int index) { return taken[index]; }
         public int Score(int player) { return scores[player]; }
@@ -34,9 +43,17 @@ namespace MemoryMatch
 
         public void Start(GameMode mode, int seed)
         {
+            Start(mode, seed, RuleSet.Disabled);
+        }
+
+        public void Start(GameMode mode, int seed, RuleSet rules)
+        {
+            this.rules = rules ?? RuleSet.Disabled;
+            chain = 0;
             Mode = mode;
             Seed = seed;
             Shuffle(seed);
+            specialSymbol = this.rules.SpecialPair ? new Random(unchecked((int)(Seed ^ 0x9e3779b9))).Next(PairCount) : -1;
             Array.Clear(faceUp, 0, CardCount);
             Array.Clear(taken, 0, CardCount);
             Array.Clear(scores, 0, scores.Length);
@@ -57,7 +74,13 @@ namespace MemoryMatch
             FlippedCount++;
             if (FlippedCount == 1) { firstIndex = index; return true; }
             if (symbols[firstIndex] == symbols[index]) Take(firstIndex, index);
-            else IsPending = true;
+            else
+            {
+                // Penalty (002): a miss that involves a special card gives the opponent 10 points.
+                if (rules.SpecialPair && (IsSpecial(firstIndex) || IsSpecial(index)))
+                    scores[1 - CurrentPlayer] += RuleSet.PenaltyPoints;
+                IsPending = true;
+            }
             return true;
         }
 
@@ -72,7 +95,7 @@ namespace MemoryMatch
         public void Restart()
         {
             if (Mode == GameMode.None) return;
-            Start(Mode, new Random(Seed ^ 0x5bd1e995).Next());
+            Start(Mode, new Random(Seed ^ 0x5bd1e995).Next(), rules);
         }
 
         public bool TryFlipHuman(int index) { return !IsCpuTurn && TryFlip(index); }
@@ -93,6 +116,8 @@ namespace MemoryMatch
             for (int i = 0; i < CardCount; i++) if (!taken[i]) faceUp[i] = false;
             FlippedCount = 0;
             IsPending = false;
+            chain = 0; // the chain belongs to a turn, not to a player
+            firstIndex = -1;
             CurrentPlayer = 1 - CurrentPlayer;
             return true;
         }
@@ -101,7 +126,10 @@ namespace MemoryMatch
         {
             taken[a] = true;
             taken[b] = true;
-            scores[CurrentPlayer] += RemainingPairs * PointsPerRemainingPair;
+            chain++;
+            int multiplier = rules.ChainBonus ? Math.Min(chain, RuleSet.MaxChainMultiplier) : 1;
+            if (rules.SpecialPair && symbols[a] == specialSymbol) multiplier = Math.Max(multiplier, 2);
+            scores[CurrentPlayer] += RemainingPairs * PointsPerRemainingPair * multiplier;
             pairs[CurrentPlayer]++;
             RemainingPairs--;
             if (RemainingPairs == 0) Result = Decide(scores[0], scores[1]);

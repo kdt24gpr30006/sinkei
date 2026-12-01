@@ -2,10 +2,10 @@ namespace MemoryMatch.Tests
 {
     static class TestHelpers
     {
-        public static MemoryGame NewGame(GameMode mode = GameMode.TwoPlayer, int seed = 1)
+        public static MemoryGame NewGame(GameMode mode = GameMode.TwoPlayer, int seed = 1, RuleSet rules = null)
         {
             var g = new MemoryGame();
-            g.Start(mode, seed);
+            g.Start(mode, seed, rules);
             return g;
         }
 
