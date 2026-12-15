@@ -12,11 +12,12 @@
 
 ## Phase 2: Viewへの配線(部分)
 
-- [ ] **T-23** [FR-018, FR-022] タイトル画面でのギミック有効化(オプション)、HUDの連鎖倍率・特別ペア表示、罰点の表示。`MemoryGameController` の公開フィールドでCLIから取得できる名前にする。コンパイルエラー0、全テスト合格、シーン保存。
-  - 部分完了: `chainBonus`/`cpuDecay`/`specialPair`/`forgetChance` の公開フィールド、現手番のHUDテキストへの `Chain xN` 追加、CPU手番開始時の忘却呼び出し。コンパイルエラー0、74テスト合格。タイトル画面の選択UIと特別ペア/罰点の表示は未実装。
+- [x] **T-23** [FR-018, FR-022] タイトル画面でのギミック有効化(オプション)、HUDの連鎖倍率・特別ペア表示、罰点の表示。`MemoryGameController` の公開フィールドでCLIから取得できる名前にする。コンパイルエラー0、全テスト合格、シーン保存。
+  - 完了(2026-12-15): `chainBonus`/`cpuDecay`/`specialPair`/`forgetChance` 公開フィールド、タイトル画面 ToggleChain/ToggleForget/ToggleSpecial(Awake 内コード生成、ラベル ON/OFF)、特別カード `*` 标记(表向きのみ)、保留中の罰点警告 `Special penalty +10 -> ...`、HUD `Chain xN`。74テスト合格、Play 中クリックで実証(verification.md 追加検証)。シーンファイル変更なし(UIはコード生成)。
 - [ ] **T-24** 演出(任意): 成立時の数字ポップ、外れ1秒間の緊張表示、CPU手番の「考える」間。根拠画像は `specs/002-memory-match-gimmicks/evidence/` に保存。
+  - 未実施(optional)。外れ1秒保留・CPU cpuDelay 間は既存。数字ポップ未実装。
 
 ## Phase 3: 実証
 
-- [ ] **T-25** [AS-18〜AS-29] Playで決定的な確率(0.0・1.0)を使い、unity-cli のクリックと状態取得で順に実証する。操作・期待・実際・根拠・判定を `verification.md` に記録し、確認済み・未成立・未確認を分ける。push する。
-  - 部分完了: `verification.md` に記録(連鎖×1→×2→×3とリセット、特別ペアの倍点と罰点+10、忘却率1.0でのCPU手番開始時の忘却)。画像の判読はしていない(この環境に画像を読む機構がない)。push 済み (d5d3c3f)。
+- [x] **T-25** [AS-18〜AS-29] Playで決定的な確率(0.0・1.0)を使い、unity-cli のクリックと状態取得で順に実証する。操作・期待・実際・根拠・判定を `verification.md` に記録し、確認済み・未成立・未確認を分ける。push する。
+  - 完了(2026-12-15): AS-18〜AS-20・AS-26〜AS-29・FR-018・FR-022 すべて Play 中 click + `get_component_values` / eval 読取で実証(verification.md 追加検証 2026-12-15)。AS-21 の R  Restart 等キーボード操作は headless Play で virtual keyboard が InputSystem に届ないため unit test のみ(正直な記録として区分記載)。

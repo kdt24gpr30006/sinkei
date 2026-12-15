@@ -7,7 +7,7 @@
 - **単体テスト**: `unity-cli test --mode editmode --filter MemoryMatch`(Editor を閉じた headless)。
 - **実プレイの根拠**: Play 中に `unity-cli raw click_ui_element`(`elementPath=/Canvas/Board/Card_NN`)でクリックし、`get_component_values` で `Game` の `MemoryGameController` の公開フィールドを読む。
 - **プローブ**: 単体テストでは `TestHelpers.FindPair`(Logic の `SymbolAt`)でペア位置を決めた。実プレイでも、カードの選択位置を決めるために `eval_csharp` のリフレクションで `SymbolAt` / `SpecialSymbol` / `CpuBrain.Knows` を読んだ。これは検証用の読み取りであり、ゲーム内の「記憶に基づく選択」ではない(区別して記録する)。
-- **やっていないこと**: 画面のスクリーンショットの判読(このセッションには画像を読む機構がない)。タイトル画面でのギミック選択UI(未実装)。
+- **やっていないこと**: 画面のスクリーンショットの判読(このセッションには画像を読む機構がない)。タイトル画面でのギミック選択UI → 2026-12-15 追加検証で実装・クリック確認済み(下記)。
 
 ## 単体テスト(74件、0失敗)
 
@@ -68,6 +68,24 @@ SpecialPairTests (UT-12)
 
 1. **罰点のタイミング**: 仕様(AS-27)と実装は「判定時」。実プレイでも表表示の途中(解決前)で +10 が入った。会話での説明は「解決時」と述べていた。仕様の文言が正しい。
 2. **HUDの連鎖表示**は実装した(現手番のテキストに `Chain xN` を追加)が、画像を判読していないので**視覚確認は未実施**。数値フィールド `chainMultiplier` での確認のみ。
-3. **タイトル画面でのギミック選択UI(FR-018)は未実装**。現在はInspectorの公開フィールド(`chainBonus`, `cpuDecay`, `specialPair`, `forgetChance`)で有効化する。CLIからは `get_component_values` で読める。
+3. **タイトル画面でのギミック選択UI(FR-018)**: 当初未実装。2026-12-15 追加検証で実装(ToggleChain / ToggleForget / ToggleSpecial、コードで Awake 内に生成、TitlePanel と一緒に Show/Hide)。CLIからは `get_component_values` で `chainBonus`, `cpuDecay`, `specialPair`, `forgetChance` 読める。
 4. 実プレイのカード選択は、確率で左右される部分(特別ペアの位置、CPUの記憶)を含む。選択位置を決めるために Logic の `SymbolAt` をリフレクションで読んだ。ゲーム内のViewは表向きの絵柄(`VisibleSymbol`)しか使っていない。
 5. 001で未確認のまま残っている項目(実際のキーボード入力、終了後の1・2、CPU戦でのR)はこの検証でも確かめていない。
+
+## 追加検証 2026-12-15(タイトルUI・特別ペア表示・罰点警告 — T-23 / T-25)
+
+環境: Unity 6000.6.4f1(インストール済み版; ProjectVersion 指定の 6000.6.7f1 未インストール)、unity-cli 0.19.1、`UNITY_EDITOR_PATH` 指定。テスト: `74 tests, 0 failed`(green3.xml)。
+
+| AS/FR | 操作 | 期待 | 実際 | 判定 |
+|-------|------|------|------|------|
+| FR-018 | Play 中 `click_ui_element /Canvas/TitlePanel/ToggleChain`・`ToggleForget`・`ToggleSpecial` | 公開フィールド反転、ラベル更新 | `chainBonus=True, cpuDecay=True, specialPair=True`; Label text = `Chain Bonus: ON` | 確認済み |
+| FR-020 | 特別カードを表向き状態で Label 読取(Card_16) | 絵柄 + `*` 标记(表向きのみ) | `label=E*`(非特別カードは标记なし) | 確認済み |
+| AS-27 | Card_16(特別)+Card_03 外れ → 保留中 HUD 読取 | 罰点警告、相手に+10 | `pendingSpecialPenalty=True`, TurnText=`Player 1 turn` + `Special penalty +10 -> CPU`; 解決後 `score2` +10(10→20) | 確認済み |
+| AS-28 | CPU 特別ペア成立(Card_12,16) | (残り×10)×2 | `score2=220` = 罰点10+10 + 成立200(10×10×2), remaining 9 | 確認済み |
+| AS-18〜20 | p0 連続成立(プローブ位置, 9組) | ×1→×2→×3 上限3 | `chainMultiplier=3`, 最終 `score1=1090` vs `score2=220`, ResultText=`Player 1 wins!` | 確認済み |
+| FR-022 | 現手番 HUD | 連鎖倍率・罰点表示 | Chain xN / Special penalty ともに TurnText 数値+テキスト読取で確認 | 確認済み |
+
+追加の正直な記録:
+- headless Play では `input_keyboard`(virtual device)が `Keyboard.current` まで届かなかった。キーボード C/F/S・終了後の1/2・R は unity-cli からは実証できない(ロジックは unit test のみ)。001 残項目(実键盘・終了後1/2・CPU戦R)は未実証のまま。
+- 「Enter Play Mode Options」(domain/scene reload disabled) enabled の Editor 会话では、例外中断した旧会话の Awake 残留状態が `Refresh()` NRE による state 停滞 caused。Editor 进程 restart 后正常。Play 検証前に `editor status` 残留確認・restart 推奨。
+- T-24(数字ポップ等の演出)は optional として未実装。外れ1秒保留・CPU 間(cpuDelay)は既存。

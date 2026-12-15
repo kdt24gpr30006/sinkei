@@ -31,6 +31,7 @@ namespace MemoryMatch
         public string cardStates = "";     // per card: '.' face down, 'U' face up, 'T' taken
         public string visibleSymbols = ""; // per card: symbol letter if face up, '-' if face down
         public int chainMultiplier;         // current consecutive-match multiplier (0 when no chain)
+        public bool pendingSpecialPenalty;  // true while a mismatch involving a special card is being shown
 
         const string Letters = "ABCDEFGHIJ";
         static readonly Color[] Palette =
@@ -55,6 +56,8 @@ namespace MemoryMatch
         Text modeText, turnText, p1Text, p2Text, resultText;
         GameObject titlePanel, restartButton, titleButton;
         Image btn2P, btnCpu;
+        Button btnChain, btnDecay, btnSpecial;
+        Text chainLabel, decayLabel, specialLabel;
 
         void Awake()
         {
@@ -83,6 +86,12 @@ namespace MemoryMatch
             GameObject.Find("BtnCpu").GetComponent<Button>().onClick.AddListener(() => OnTitleButton(GameMode.VsCpu));
             restartButton.GetComponent<Button>().onClick.AddListener(OnRestartButton);
             titleButton.GetComponent<Button>().onClick.AddListener(OnTitleScreenButton);
+            btnChain = MakeToggle("ToggleChain", -620f, "Chain Bonus", out chainLabel);
+            btnDecay = MakeToggle("ToggleForget", 0f, "CPU Forget", out decayLabel);
+            btnSpecial = MakeToggle("ToggleSpecial", 620f, "Special Pair", out specialLabel);
+            btnChain.onClick.AddListener(() => chainBonus = !chainBonus);
+            btnDecay.onClick.AddListener(() => cpuDecay = !cpuDecay);
+            btnSpecial.onClick.AddListener(() => specialPair = !specialPair);
             Refresh();
         }
 
@@ -128,7 +137,10 @@ namespace MemoryMatch
         {
             if (game.Mode == GameMode.None)
             {
-                // title screen
+                // title screen: C / F / S toggle the gimmicks (FR-018)
+                if (Pressed(k => k.cKey.wasPressedThisFrame)) chainBonus = !chainBonus;
+                if (Pressed(k => k.fKey.wasPressedThisFrame)) cpuDecay = !cpuDecay;
+                if (Pressed(k => k.sKey.wasPressedThisFrame)) specialPair = !specialPair;
                 if (Pressed(k => k.digit1Key.wasPressedThisFrame || k.numpad1Key.wasPressedThisFrame)) StartGame(GameMode.TwoPlayer);
                 else if (Pressed(k => k.digit2Key.wasPressedThisFrame || k.numpad2Key.wasPressedThisFrame)) StartGame(GameMode.VsCpu);
                 else if (Pressed(k => k.upArrowKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame)) titleSelection = 1 - titleSelection;
@@ -174,6 +186,38 @@ namespace MemoryMatch
         {
             if (game.IsPending || game.Mode == GameMode.None) return;
             GoToTitle();
+        }
+
+        // Gimmick toggles on the title screen (FR-018): built in code, hidden with the panel.
+        Button MakeToggle(string name, float x, string caption, out Text label)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.parent = titlePanel.transform;
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x, -430f);
+            rt.sizeDelta = new Vector2(400f, 70f);
+            go.AddComponent<Image>();
+            var btn = go.AddComponent<Button>();
+
+            var labelGo = new GameObject("Label", typeof(RectTransform));
+            labelGo.transform.parent = go.transform;
+            var lrt = (RectTransform)labelGo.transform;
+            lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
+            lrt.anchoredPosition = Vector2.zero;
+            lrt.sizeDelta = rt.sizeDelta;
+            label = labelGo.AddComponent<Text>();
+            label.font = modeText.font;
+            label.fontSize = 22;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = Color.white;
+            return btn;
+        }
+
+        static void SetToggle(Button b, Text label, string caption, bool on)
+        {
+            label.text = caption + (on ? ": ON" : ": OFF");
+            b.GetComponent<Image>().color = on ? new Color(0.35f, 0.70f, 0.40f) : ButtonColor;
         }
 
         RuleSet Rules()
@@ -236,7 +280,8 @@ namespace MemoryMatch
                     var c = Palette[s];
                     cardLabels[i].color = taken ? new Color(c.r * 0.55f, c.g * 0.55f, c.b * 0.55f) : new Color(c.r * 0.7f, c.g * 0.7f, c.b * 0.7f);
                     cardLabels[i].fontStyle = FontStyle.Bold;
-                    cardLabels[i].text = Letters[s].ToString();
+                    // Special pair marker (002): only shown on cards that are already face up.
+                    cardLabels[i].text = game.Rules.SpecialPair && game.IsSpecial(i) ? Letters[s] + "*" : Letters[s].ToString();
                     states.Append(game.IsTaken(i) ? 'T' : 'U');
                     symbols.Append(Letters[s]);
                 }
@@ -261,6 +306,9 @@ namespace MemoryMatch
             titleButton.SetActive(!onTitle);
             btn2P.color = titleSelection == 0 ? ButtonSelectedColor : ButtonColor;
             btnCpu.color = titleSelection == 1 ? ButtonSelectedColor : ButtonColor;
+            SetToggle(btnChain, chainLabel, "Chain Bonus", chainBonus);
+            SetToggle(btnDecay, decayLabel, "CPU Forget", cpuDecay);
+            SetToggle(btnSpecial, specialLabel, "Special Pair", specialPair);
 
             cursorRect.gameObject.SetActive(!onTitle && game.Result == GameResult.InProgress && !game.IsCpuTurn);
             cursorRect.anchoredPosition = ((RectTransform)cardImages[cursorIndex].transform).anchoredPosition;
@@ -268,8 +316,16 @@ namespace MemoryMatch
             string n1 = "Player 1";
             string n2 = game.Mode == GameMode.VsCpu ? "CPU" : "Player 2";
             modeText.text = onTitle ? "" : (game.Mode == GameMode.TwoPlayer ? "2 Players" : "Player vs CPU");
+            pendingSpecialPenalty = false;
+            if (game.IsPending && game.Rules.SpecialPair)
+                for (int i = 0; i < MemoryGame.CardCount; i++)
+                    if (!game.IsTaken(i) && game.IsFaceUp(i) && game.IsSpecial(i)) { pendingSpecialPenalty = true; break; }
             if (onTitle || game.Result != GameResult.InProgress) turnText.text = "";
-            else turnText.text = (game.CurrentPlayer == 0 ? n1 : n2) + " turn";
+            else
+            {
+                string penalty = pendingSpecialPenalty ? "\nSpecial penalty +10 -> " + (game.CurrentPlayer == 0 ? n2 : n1) : "";
+                turnText.text = (game.CurrentPlayer == 0 ? n1 : n2) + " turn" + penalty;
+            }
             chainMultiplier = game.ChainMultiplier;
             string chain1 = chainBonus && game.ChainMultiplier > 1 ? "\nChain x" + game.ChainMultiplier : "";
             p1Text.text = n1 + "\nPairs " + pairs1 + "\nScore " + score1 + (currentPlayer == 0 ? chain1 : "");
