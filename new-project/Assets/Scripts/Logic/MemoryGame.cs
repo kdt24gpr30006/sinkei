@@ -35,6 +35,7 @@ namespace MemoryMatch
         public int ChainMultiplier { get { return chain <= 0 ? 0 : Math.Min(chain, RuleSet.MaxChainMultiplier); } }
         public int SpecialSymbol { get { return specialSymbol; } }
         public bool IsSpecial(int index) { return rules.SpecialPair && symbols[index] == specialSymbol; }
+        public int LastMatchPoints; // points of the most recent match (view's "+N" pop-up only)
 
         public bool IsFaceUp(int index) { return faceUp[index]; }
         public bool IsTaken(int index) { return taken[index]; }
@@ -50,6 +51,7 @@ namespace MemoryMatch
         {
             this.rules = rules ?? RuleSet.Disabled;
             chain = 0;
+            LastMatchPoints = 0;
             Mode = mode;
             Seed = seed;
             Shuffle(seed);
@@ -129,7 +131,8 @@ namespace MemoryMatch
             chain++;
             int multiplier = rules.ChainBonus ? Math.Min(chain, RuleSet.MaxChainMultiplier) : 1;
             if (rules.SpecialPair && symbols[a] == specialSymbol) multiplier = Math.Max(multiplier, 2);
-            scores[CurrentPlayer] += RemainingPairs * PointsPerRemainingPair * multiplier;
+            LastMatchPoints = RemainingPairs * PointsPerRemainingPair * multiplier;
+            scores[CurrentPlayer] += LastMatchPoints;
             pairs[CurrentPlayer]++;
             RemainingPairs--;
             if (RemainingPairs == 0) Result = Decide(scores[0], scores[1]);

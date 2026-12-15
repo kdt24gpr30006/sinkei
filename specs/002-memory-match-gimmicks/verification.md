@@ -88,4 +88,23 @@ SpecialPairTests (UT-12)
 追加の正直な記録:
 - headless Play では `input_keyboard`(virtual device)が `Keyboard.current` まで届かなかった。キーボード C/F/S・終了後の1/2・R は unity-cli からは実証できない(ロジックは unit test のみ)。001 残項目(実键盘・終了後1/2・CPU戦R)は未実証のまま。
 - 「Enter Play Mode Options」(domain/scene reload disabled) enabled の Editor 会话では、例外中断した旧会话の Awake 残留状態が `Refresh()` NRE による state 停滞 caused。Editor 进程 restart 后正常。Play 検証前に `editor status` 残留確認・restart 推奨。
-- T-24(数字ポップ等の演出)は optional として未実装。外れ1秒保留・CPU 間(cpuDelay)は既存。
+- T-24(数字ポップ等の演出)は実装・PlayMode test で検証済み(下記「追加検証 2026-12-15(T-24 演出)」参照)。外れ1秒保留・CPU 間(cpuDelay)は既存。
+
+## 追加検証 2026-12-15(T-24 演出 — PlayMode tests)
+
+実装:
+- 逻辑: `MemoryGame.LastMatchPoints` 直近成立点数記録(unit test `LastMatchPoints_RecordsPointsOfMostRecentMatch`: 100 → 180, 合計 280)。
+- View: `ScorePop` Text を Awake で生成、成立ペア中点に `+N`(連鎖倍率込み)表示・1.2s 後に fade、外れ保留中 TurnText に "Not matched - shown for 1s"、CPU 手番に "thinking..."。
+
+検証(unity-cli 0.19.1 / Unity 6000.6.4f1): `test --mode playmode --filter PresentationPlayTests` → **3 tests, 0 failed**(`play13.xml`)。editmode 回归 **75 tests, 0 failed**(`green6.xml`)。
+
+| PlayMode test | 挙動 | 結果 |
+|---|---|---|
+| Match_PopsScoreAtMatchedPair_ThenFades | 成立直後 `ScorePop` active・text=`+100`、1.2s(ゲーム時間)後に inactive | 確認済み |
+| ChainMatch_PopsChainMultipliedPoints | 2回目成立 `+180`(9×10×chain×2) | 確認済み |
+| Mismatch_ShowsTensionText_ThenCpuThinking | 保留中 pending=true・TurnText "Not matched"、解除後手番 CPU 移転・TurnText "thinking..." | 確認済み |
+
+PlayMode test 陷阱(このセッションで発見・修正):
+- UnityTest 内で `SceneManager.LoadScene` 実行すると coroutine 宿主 GameObject  destroyed → NRE。scene 読み込みせず board UI programmatically 構築(`Card_00`…等同名)。
+- 反射: `GetMethod(name, BindingFlags.NonPublic)` だけでは private instance method 見つからない(常に null)。`BindingFlags.NonPublic | BindingFlags.Instance` 必須。
+- headless Unity ~7000 frames/s で running、frame count 待ちは timer(1.2s/1.0s)に対して useless。timer と同じ `Time.time`(game time)で loop condition。

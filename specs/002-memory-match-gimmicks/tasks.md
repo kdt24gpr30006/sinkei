@@ -14,8 +14,9 @@
 
 - [x] **T-23** [FR-018, FR-022] タイトル画面でのギミック有効化(オプション)、HUDの連鎖倍率・特別ペア表示、罰点の表示。`MemoryGameController` の公開フィールドでCLIから取得できる名前にする。コンパイルエラー0、全テスト合格、シーン保存。
   - 完了(2026-12-15): `chainBonus`/`cpuDecay`/`specialPair`/`forgetChance` 公開フィールド、タイトル画面 ToggleChain/ToggleForget/ToggleSpecial(Awake 内コード生成、ラベル ON/OFF)、特別カード `*` 标记(表向きのみ)、保留中の罰点警告 `Special penalty +10 -> ...`、HUD `Chain xN`。74テスト合格、Play 中クリックで実証(verification.md 追加検証)。シーンファイル変更なし(UIはコード生成)。
-- [ ] **T-24** 演出(任意): 成立時の数字ポップ、外れ1秒間の緊張表示、CPU手番の「考える」間。根拠画像は `specs/002-memory-match-gimmicks/evidence/` に保存。
-  - 未実施(optional)。外れ1秒保留・CPU cpuDelay 間は既存。数字ポップ未実装。
+- [x] **T-24** 演出(任意): 成立時の数字ポップ、外れ1秒間の緊張表示、CPU手番の「考える」間。根拠画像は `specs/002-memory-match-gimmicks/evidence/` に保存。
+  - 実装: `MemoryGame.LastMatchPoints`(unit test 追加, 75 tests pass) + View `ScorePop`(+N 中点表示・1.2s fade)、TurnText "Not matched - shown for 1s" / "thinking..."。
+  - 検証: PlayMode tests(`Assets/Tests/PlayMode/PresentationPlayTests.cs` + `MemoryMatch.PlayModeTests.asmdef`)3 tests, 0 failed(`play13.xml`)。詳細は verification.md「追加検証 2026-12-15(T-24 演出)」。
 
 ## Phase 3: 実証
 

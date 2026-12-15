@@ -79,5 +79,21 @@ namespace MemoryMatch.Tests
             }
             Assert.AreEqual(550, g.Score(0));
         }
+
+        [Test]
+        public void LastMatchPoints_RecordsPointsOfMostRecentMatch()
+        {
+            var rules = new RuleSet();
+            rules.ChainBonus = true;
+            var g = TestHelpers.NewGame(GameMode.TwoPlayer, 1, rules);
+            int a, b, c, d;
+            TestHelpers.FindPair(g, 0, out a, out b);
+            g.TryFlip(a); g.TryFlip(b);
+            Assert.AreEqual(100, g.LastMatchPoints); // first pair: 10 remaining * 10 * chain x1
+            TestHelpers.FindPair(g, 1, out c, out d);
+            g.TryFlip(c); g.TryFlip(d);
+            Assert.AreEqual(180, g.LastMatchPoints); // second pair: 9 * 10 * chain x2
+            Assert.AreEqual(280, g.Score(0));
+        }
     }
 }

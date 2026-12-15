@@ -58,6 +58,10 @@ namespace MemoryMatch
         Image btn2P, btnCpu;
         Button btnChain, btnDecay, btnSpecial;
         Text chainLabel, decayLabel, specialLabel;
+        Text popLabel;                       // "+N" score pop-up (T-24 presentation)
+        float popTimer;
+        int shownPairs, lastFirst = -1, lastSecond = -1;
+        static readonly Color PopColor = new Color(0.95f, 0.85f, 0.25f);
 
         void Awake()
         {
@@ -92,12 +96,33 @@ namespace MemoryMatch
             btnChain.onClick.AddListener(() => chainBonus = !chainBonus);
             btnDecay.onClick.AddListener(() => cpuDecay = !cpuDecay);
             btnSpecial.onClick.AddListener(() => specialPair = !specialPair);
+
+            // Score pop-up (T-24): created in code, sits above the board, hidden until a match.
+            var popGo = new GameObject("ScorePop", typeof(RectTransform));
+            popGo.transform.parent = cardImages[0].transform.parent;
+            var prt = (RectTransform)popGo.transform;
+            prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0.5f);
+            prt.sizeDelta = new Vector2(300f, 80f);
+            popLabel = popGo.AddComponent<Text>();
+            popLabel.font = modeText.font;
+            popLabel.fontSize = 34;
+            popLabel.alignment = TextAnchor.MiddleCenter;
+            popLabel.color = PopColor;
+            popLabel.gameObject.SetActive(false);
             Refresh();
         }
 
         void Update()
         {
             if (!game.IsPending) HandleKeys();
+
+            if (popTimer > 0f)
+            {
+                popTimer -= Time.deltaTime;
+                var c = PopColor; c.a = Mathf.Clamp(popTimer, 0f, 1f);
+                popLabel.color = c;
+                if (popTimer <= 0f) popLabel.gameObject.SetActive(false);
+            }
 
             if (game.IsPending)
             {
@@ -235,6 +260,7 @@ namespace MemoryMatch
             game.Start(mode, seed, Rules());
             brain = new CpuBrain(seed + 1);
             cursorIndex = 0; pendingTimer = 0f; cpuTimer = 0f; decayedThisTurn = false;
+            shownPairs = 0; lastFirst = lastSecond = -1; popTimer = 0f;
         }
 
         void RestartGame()
@@ -243,6 +269,7 @@ namespace MemoryMatch
             game.Restart();
             brain = new CpuBrain(game.Seed + 1);
             cursorIndex = 0; pendingTimer = 0f; cpuTimer = 0f; decayedThisTurn = false;
+            shownPairs = 0; lastFirst = lastSecond = -1; popTimer = 0f;
         }
 
         void GoToTitle()
@@ -254,7 +281,11 @@ namespace MemoryMatch
         bool Flip(int index, bool human)
         {
             bool ok = human ? game.TryFlipHuman(index) : game.TryFlip(index);
-            if (ok) brain.Observe(index, game.VisibleSymbol(index)); // the CPU sees every card that is shown
+            if (ok)
+            {
+                brain.Observe(index, game.VisibleSymbol(index)); // the CPU sees every card that is shown
+                if (game.FlippedCount == 1) lastFirst = index; else lastSecond = index;
+            }
             return ok;
         }
 
@@ -301,6 +332,21 @@ namespace MemoryMatch
             flippedCount = game.FlippedCount;
             remainingPairs = game.RemainingPairs;
 
+            // Presentation (T-24): "+N" pop-up at the matched pair when a new pair is taken.
+            int totalPairs = pairs1 + pairs2;
+            if (totalPairs > shownPairs && lastFirst >= 0 && lastSecond >= 0)
+            {
+                var ra = (RectTransform)cardImages[lastFirst].transform;
+                var rb = (RectTransform)cardImages[lastSecond].transform;
+                popLabel.transform.parent = ra.parent;
+                ((RectTransform)popLabel.transform).anchoredPosition = (ra.anchoredPosition + rb.anchoredPosition) * 0.5f;
+                popLabel.text = "+" + game.LastMatchPoints;
+                popLabel.color = PopColor;
+                popLabel.gameObject.SetActive(true);
+                popTimer = 1.2f;
+            }
+            shownPairs = totalPairs;
+
             titlePanel.SetActive(onTitle);
             restartButton.SetActive(!onTitle);
             titleButton.SetActive(!onTitle);
@@ -324,7 +370,9 @@ namespace MemoryMatch
             else
             {
                 string penalty = pendingSpecialPenalty ? "\nSpecial penalty +10 -> " + (game.CurrentPlayer == 0 ? n2 : n1) : "";
-                turnText.text = (game.CurrentPlayer == 0 ? n1 : n2) + " turn" + penalty;
+                string tension = game.IsPending ? "\nNot matched - shown for " + mismatchDelay + "s" : "";
+                string thinking = game.IsCpuTurn && !game.IsPending ? "\nthinking..." : "";
+                turnText.text = (game.CurrentPlayer == 0 ? n1 : n2) + " turn" + tension + penalty + thinking;
             }
             chainMultiplier = game.ChainMultiplier;
             string chain1 = chainBonus && game.ChainMultiplier > 1 ? "\nChain x" + game.ChainMultiplier : "";
